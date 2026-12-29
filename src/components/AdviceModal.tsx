@@ -1,22 +1,21 @@
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Copy,
-  Check,
   Send,
   UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  ADVICE_TOPICS,
-  buildAdviceShareText,
-  getTelegramShareUrl,
-  type AdviceRecord,
-} from '../data/academy';
+import { getTelegramShareUrl, type AdviceRecord } from '../data/academy';
+import { translations } from '../data/translations';
+import type { Language, UserProfile } from '../data/types';
 
 interface AdviceModalProps {
   open: boolean;
+  lang: Language;
+  profile: UserProfile | null;
   initialTopic?: string;
   onClose: () => void;
   onSubmitted: (record: AdviceRecord) => void;
@@ -35,9 +34,8 @@ async function copyTextSafely(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Fallback below
+    // Fallback
   }
-
   try {
     const textarea = document.createElement('textarea');
     textarea.value = text;
@@ -55,13 +53,16 @@ async function copyTextSafely(text: string): Promise<boolean> {
 
 export function AdviceModal({
   open,
+  lang,
+  profile,
   initialTopic,
   onClose,
   onSubmitted,
 }: AdviceModalProps) {
+  const t = translations[lang].advice;
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
-  const [topic, setTopic] = useState<string>(ADVICE_TOPICS[0]);
+  const [topic, setTopic] = useState<string>(t.topics[0]);
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const [submittedRecord, setSubmittedRecord] = useState<AdviceRecord | null>(null);
@@ -70,11 +71,14 @@ export function AdviceModal({
   useEffect(() => {
     if (open) {
       setSubmittedRecord(null);
-      setTopic(initialTopic && ADVICE_TOPICS.includes(initialTopic as (typeof ADVICE_TOPICS)[number]) ? initialTopic : ADVICE_TOPICS[0]);
+      setTopic(initialTopic && t.topics.includes(initialTopic) ? initialTopic : t.topics[0]);
+      if (profile) {
+        setName(`${profile.firstName} ${profile.lastName}`.trim());
+      }
       setErrors({});
       setCopied(false);
     }
-  }, [open, initialTopic]);
+  }, [open, initialTopic, profile, t.topics]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,16 +100,9 @@ export function AdviceModal({
 
   const validate = (): FormErrors => {
     const next: FormErrors = {};
-    if (name.trim().length < 2) {
-      next.name = 'Ismingizni kamida 2 ta harf bilan kiriting.';
-    }
-    const cleanContact = contact.trim();
-    if (cleanContact.length < 5) {
-      next.contact = 'Telefon raqam yoki Telegram username kiriting.';
-    }
-    if (message.trim().length < 10) {
-      next.message = 'Taklif yoki fikringizni batafsilroq yozing (kamida 10 ta belgi).';
-    }
+    if (name.trim().length < 2) next.name = t.errors.name;
+    if (contact.trim().length < 5) next.contact = t.errors.contact;
+    if (message.trim().length < 10) next.message = t.errors.message;
     return next;
   };
 
@@ -138,25 +135,32 @@ export function AdviceModal({
 
   const handleReset = () => {
     setSubmittedRecord(null);
-    setName('');
+    if (!profile) setName('');
     setContact('');
     setMessage('');
     setErrors({});
     setCopied(false);
   };
 
-  const previewText = buildAdviceShareText({
-    name: name.trim() || 'Ismingiz',
-    contact: contact.trim() || 'Telefon / Telegram',
+  const formatShare = (r: { name: string; contact: string; topic: string; message: string }) =>
+    [
+      t.shareHeader,
+      `${t.shareTopic}: ${r.topic}`,
+      `${t.shareSender}: ${r.name}`,
+      `${t.shareContact}: ${r.contact}`,
+      '',
+      `${t.shareBody}:`,
+      r.message,
+    ].join('\n');
+
+  const previewText = formatShare({
+    name: name.trim() || t.notEntered,
+    contact: contact.trim() || t.notEntered,
     topic,
-    message:
-      message.trim() ||
-      'Akademiyani yaxshilash bo‘yicha fikringiz shu yerda xabar ko‘rinishida tayyorlanadi...',
+    message: message.trim() || t.previewPlaceholder,
   });
 
-  const shareText = submittedRecord
-    ? buildAdviceShareText(submittedRecord)
-    : previewText;
+  const shareText = submittedRecord ? formatShare(submittedRecord) : previewText;
 
   const handleCopy = async () => {
     const ok = await copyTextSafely(shareText);
@@ -173,13 +177,11 @@ export function AdviceModal({
       aria-modal="true"
       aria-labelledby="advice-modal-title"
     >
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm animate-backdrop-in"
         onClick={onClose}
       />
 
-      {/* Dialog Surface */}
       <div className="relative z-10 w-full max-w-4xl my-auto rounded-2xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-modal-in">
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50 dark:bg-slate-900/70">
@@ -188,31 +190,26 @@ export function AdviceModal({
               id="advice-modal-title"
               className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white"
             >
-              Maslahat va taklif yuborish
+              {t.modalTitle}
             </h2>
             <p className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-md text-xs sm:text-sm font-semibold text-cyan-800 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30">
-              Direktor Nursaidga yuboriladi
+              {t.recipientBadge}
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Oynani yopish"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            aria-label="Close"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
         {!submittedRecord ? (
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            className="grid grid-cols-1 lg:grid-cols-12"
-          >
-            {/* Left: Form Inputs */}
+          <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12">
+            {/* Left Form */}
             <div className="lg:col-span-7 p-6 sm:p-7 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -220,7 +217,7 @@ export function AdviceModal({
                     htmlFor="advice-name"
                     className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
                   >
-                    Ismingiz
+                    {t.nameLabel}
                   </label>
                   <input
                     id="advice-name"
@@ -230,8 +227,8 @@ export function AdviceModal({
                       setName(e.target.value);
                       if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
                     }}
-                    placeholder="Masalan: Azizbek"
-                    className={`w-full min-h-11 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-900/90 border rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+                    placeholder={t.namePlaceholder}
+                    className={`w-full min-h-11 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 bg-white dark:bg-slate-900/90 border rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
                       errors.name ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'
                     }`}
                   />
@@ -248,7 +245,7 @@ export function AdviceModal({
                     htmlFor="advice-contact"
                     className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
                   >
-                    Telefon yoki Telegram
+                    {t.contactLabel}
                   </label>
                   <input
                     id="advice-contact"
@@ -256,11 +253,10 @@ export function AdviceModal({
                     value={contact}
                     onChange={(e) => {
                       setContact(e.target.value);
-                      if (errors.contact)
-                        setErrors((prev) => ({ ...prev, contact: undefined }));
+                      if (errors.contact) setErrors((prev) => ({ ...prev, contact: undefined }));
                     }}
-                    placeholder="+998 90 123 45 67"
-                    className={`w-full min-h-11 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-900/90 border rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+                    placeholder={t.contactPlaceholder}
+                    className={`w-full min-h-11 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 bg-white dark:bg-slate-900/90 border rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
                       errors.contact ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'
                     }`}
                   />
@@ -278,7 +274,7 @@ export function AdviceModal({
                   htmlFor="advice-topic"
                   className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
                 >
-                  Mavzu
+                  {t.topicLabel}
                 </label>
                 <select
                   id="advice-topic"
@@ -286,7 +282,7 @@ export function AdviceModal({
                   onChange={(e) => setTopic(e.target.value)}
                   className="w-full min-h-11 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white bg-white dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400"
                 >
-                  {ADVICE_TOPICS.map((item) => (
+                  {t.topics.map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
@@ -299,7 +295,7 @@ export function AdviceModal({
                   htmlFor="advice-message"
                   className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
                 >
-                  Maslahat yoki taklifingiz
+                  {t.messageLabel}
                 </label>
                 <textarea
                   id="advice-message"
@@ -307,11 +303,10 @@ export function AdviceModal({
                   value={message}
                   onChange={(e) => {
                     setMessage(e.target.value);
-                    if (errors.message)
-                      setErrors((prev) => ({ ...prev, message: undefined }));
+                    if (errors.message) setErrors((prev) => ({ ...prev, message: undefined }));
                   }}
-                  placeholder="Masalan: Yakshanba kunlari o‘quvchilar uchun kichik robototexnika bellashuvi tashkil qilsangiz yaxshi bo‘lardi..."
-                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-900/90 border rounded-lg resize-y transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
+                  placeholder={t.messagePlaceholder}
+                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 bg-white dark:bg-slate-900/90 border rounded-lg resize-y focus:outline-none focus:ring-2 focus:ring-cyan-400 ${
                     errors.message ? 'border-red-500' : 'border-slate-300 dark:border-slate-700'
                   }`}
                 />
@@ -329,27 +324,23 @@ export function AdviceModal({
                   onClick={onClose}
                   className="min-h-11 px-5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors"
                 >
-                  Bekor qilish
+                  {t.cancel}
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-cyan-300 rounded-lg hover:brightness-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-cyan-300 rounded-lg hover:brightness-105 transition-all"
                 >
-                  <span>Taklifni tayyorlash</span>
+                  <span>{t.submit}</span>
                 </button>
               </div>
             </div>
 
-            {/* Right: Live Envelope Preview Card */}
+            {/* Right Live Envelope Preview */}
             <div className="lg:col-span-5 bg-slate-950 text-white p-6 sm:p-7 flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-slate-800">
               <div>
-                <p className="text-xs font-semibold text-cyan-400">
-                  Jonli konvert ko‘rinishi
-                </p>
+                <p className="text-xs font-semibold text-cyan-400">{t.envelopeLabel}</p>
 
-                {/* Tactile Envelope Card with Geometric Flap */}
                 <div className="mt-4 relative rounded-xl border border-slate-700/80 bg-gradient-to-b from-slate-900 to-[#060c1a] overflow-hidden shadow-xl">
-                  {/* Envelope triangular flap accent */}
                   <div
                     aria-hidden="true"
                     className="h-10 w-full bg-gradient-to-b from-cyan-500/20 to-indigo-500/10 border-b border-cyan-400/30 clip-envelope-flap"
@@ -361,48 +352,42 @@ export function AdviceModal({
                         N
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate">
-                          Nursaid — Direktor
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Jamoa: Ruxshona, Javlonbek
-                        </p>
+                        <p className="text-sm font-bold text-white truncate">{t.recipientLine}</p>
+                        <p className="text-xs text-slate-400">{t.staffLine}</p>
                       </div>
                     </div>
 
                     <div className="mt-4 space-y-2 text-xs sm:text-sm">
                       <div className="flex items-start justify-between gap-3">
-                        <span className="text-slate-400 shrink-0">Mavzu:</span>
+                        <span className="text-slate-400 shrink-0">{t.topicLabel}:</span>
                         <span className="text-cyan-300 font-medium text-right">{topic}</span>
                       </div>
                       <div className="flex items-start justify-between gap-3">
-                        <span className="text-slate-400 shrink-0">Kimdan:</span>
+                        <span className="text-slate-400 shrink-0">{t.fromLabel}:</span>
                         <span className="text-slate-100 font-medium text-right truncate">
-                          {name.trim() || 'Ism kiritilmagan'}
+                          {name.trim() || t.notEntered}
                         </span>
                       </div>
                       <div className="flex items-start justify-between gap-3">
-                        <span className="text-slate-400 shrink-0">Aloqa:</span>
+                        <span className="text-slate-400 shrink-0">{t.contactShort}:</span>
                         <span className="text-slate-100 font-mono text-xs text-right truncate">
-                          {contact.trim() || 'Kiritilmagan'}
+                          {contact.trim() || t.notEntered}
                         </span>
                       </div>
                     </div>
 
                     <div className="mt-4 pt-3.5 border-t border-slate-800">
                       <p className="text-[11px] font-medium text-slate-400 mb-1.5">
-                        Taklif matni:
+                        {t.textLabel}:
                       </p>
                       <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words min-h-[58px]">
-                        {message.trim() ||
-                          'Chap tomonga yozganingiz sari direktor Nursaidga mo‘ljallangan konvert shu yerda jonli yangilanadi.'}
+                        {message.trim() || t.previewPlaceholder}
                       </p>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Instant one-click Copy / Telegram actions */}
               <div className="mt-5 space-y-3">
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
@@ -410,12 +395,8 @@ export function AdviceModal({
                     onClick={handleCopy}
                     className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 text-xs font-semibold text-slate-100 bg-slate-800 border border-slate-700 rounded-lg hover:border-cyan-400/60 transition-colors whitespace-nowrap"
                   >
-                    {copied ? (
-                      <Check className="w-3.5 h-3.5 text-cyan-400" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>{copied ? 'Nusxalandi' : 'Nusxalash'}</span>
+                    {copied ? <Check className="w-3.5 h-3.5 text-cyan-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? t.copied : t.copy}</span>
                   </button>
 
                   <a
@@ -425,31 +406,28 @@ export function AdviceModal({
                     className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-2 text-xs font-semibold text-slate-950 bg-cyan-400 rounded-lg hover:bg-cyan-300 transition-colors whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Telegramda yuborish</span>
+                    <span>{t.telegram}</span>
                   </a>
                 </div>
 
                 <div className="flex items-start gap-2 text-[11px] text-slate-400 leading-relaxed">
                   <UserRound className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-                  <p>
-                    CAMPUS AYTI · Ruxshona va Javlonbek bilan hamkorlikda ko‘rib chiqiladi.
-                  </p>
+                  <p>{t.footerNote}</p>
                 </div>
               </div>
             </div>
           </form>
         ) : (
-          /* Confirmation State */
           <div className="p-6 sm:p-8">
             <div className="max-w-xl mx-auto text-center">
               <div className="w-12 h-12 rounded-full bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-200 dark:border-cyan-500/40 flex items-center justify-center mx-auto text-cyan-700 dark:text-cyan-300">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <h3 className="mt-4 font-display text-2xl font-bold text-slate-900 dark:text-white">
-                Maslahatingiz tayyorlandi
+                {t.successTitle}
               </h3>
               <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300">
-                Rahmat, {submittedRecord.name}! Xabar <strong className="text-slate-900 dark:text-white">Direktor Nursaidga</strong> yuborish uchun shakllantirildi va shu brauzeringizda saqlandi.
+                {t.successText(submittedRecord.name)}
               </p>
             </div>
 
@@ -465,8 +443,8 @@ export function AdviceModal({
                 onClick={handleCopy}
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
               >
-                {copied ? <Check className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Nusxalandi' : 'Matnni nusxalash'}</span>
+                {copied ? <Check className="w-4 h-4 text-cyan-500" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? t.copied : t.copy}</span>
               </button>
 
               <a
@@ -476,7 +454,7 @@ export function AdviceModal({
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-cyan-300 rounded-lg hover:brightness-105 transition-all"
               >
                 <Send className="w-4 h-4" />
-                <span>Telegramda yuborish</span>
+                <span>{t.telegram}</span>
               </a>
 
               <button
@@ -484,7 +462,7 @@ export function AdviceModal({
                 onClick={handleReset}
                 className="min-h-11 px-5 py-2.5 text-sm font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
               >
-                Yana taklif yozish
+                {t.writeAnother}
               </button>
             </div>
           </div>
